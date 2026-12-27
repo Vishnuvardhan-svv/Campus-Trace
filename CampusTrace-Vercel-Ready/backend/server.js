@@ -22,16 +22,37 @@ app.use(express.urlencoded({ extended: true }));
 
 // CORS
 const allowedOrigins = ['http://localhost:5173', ...(CLIENT_URL ? [CLIENT_URL] : [])];
+
+const allowedOrigins = [
+    'http://localhost:5173',
+    ...(process.env.CLIENT_URL || '')
+        .split(',')
+        .map(url => url.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+];
+
 app.use(cors({
-    origin: (origin, callback) => {
-        // Same-origin requests and non-browser clients may omit Origin.
-        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-        return callback(new Error('Origin is not allowed by CORS'));
+    origin: function (origin, callback) {
+        // Allow requests without an Origin header
+        if (!origin) {
+            return callback(null, true);
+        }
+
+        // Allow configured frontend domains
+        if (allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        console.error('Blocked CORS origin:', origin);
+        return callback(null, false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
 }));
+
+app.options(/.*/, cors());
+
 
 // Health check
 app.get('/api/health', (req, res) => {
