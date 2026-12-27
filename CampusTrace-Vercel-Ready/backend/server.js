@@ -4,7 +4,7 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const path = require('path');
 
-// Load environment variables first
+// Load environment variables
 dotenv.config({ path: path.join(__dirname, '.env') });
 
 const connectDB = require('./config/db');
@@ -13,46 +13,56 @@ const app = express();
 
 app.set('trust proxy', 1);
 
-// Frontend URL
-const CLIENT_URL = (process.env.CLIENT_URL || '').trim().replace(/\/+$/, '');
+// Frontend URLs
+const CLIENT_URL = (process.env.CLIENT_URL || '').trim();
+
+const allowedOrigins = [
+    'http://localhost:5173',
+    ...CLIENT_URL.split(',')
+        .map(url => url.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+];
 
 // Middleware
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// CORS
-const allowedOrigins = ['http://localhost:5173', ...(CLIENT_URL ? [CLIENT_URL] : [])];
-
-const allowedOrigins = [
-    'http://localhost:5173',
-    ...(process.env.CLIENT_URL || '')
-        .split(',')
-        .map(url => url.trim().replace(/\/+$/, ''))
-        .filter(Boolean)
-];
-
+// CORS configuration
 app.use(cors({
     origin: function (origin, callback) {
-        // Allow requests without an Origin header
+        // Allow requests without Origin
         if (!origin) {
             return callback(null, true);
         }
 
-        // Allow configured frontend domains
-        if (allowedOrigins.includes(origin)) {
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+
+        if (allowedOrigins.includes(normalizedOrigin)) {
             return callback(null, true);
         }
 
         console.error('Blocked CORS origin:', origin);
-        return callback(null, false);
+
+        return callback(new Error('Origin is not allowed by CORS'));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-app.options(/.*/, cors());
+// Handle preflight requests
+app.options(/.*/, cors({
+    origin: allowedOrigins,
+    credentials: true
+}));
 
+// Root API response
+app.get('/', (req, res) => {
+    res.json({
+        status: 'ok',
+        message: 'CampusTrace API is running'
+    });
+});
 
 // Health check
 app.get('/api/health', (req, res) => {
